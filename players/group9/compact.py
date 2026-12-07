@@ -113,6 +113,25 @@ def _aligned_with_surface(headings: tuple[int, int, int, int]) -> bool:
     )
 
 
+def _can_reverse(
+    headings: tuple[int, int, int, int], snapshot: JellyfishSnapshot
+) -> bool:
+    """Check that the currents can hold position despite compass rounding."""
+    sector = 360 / _SECTORS
+    bearings = sorted(
+        (snapshot.heading % 360, 0.0)
+        if depth == snapshot.depth
+        else ((headings[depth] - 1) * sector, sector / 2)
+        for depth in _DEPTHS
+    )
+    first, error = bearings[0]
+    bearings.append((first + 360, error))
+    return all(
+        right - left + left_error + right_error < 180
+        for (left, left_error), (right, right_error) in pairwise(bearings)
+    )
+
+
 def _danger_cost(danger: Point | None, x: float, y: float) -> float:
     if danger is None:
         return 0.0
@@ -172,6 +191,14 @@ class CompactPolicy(Player):
 
         action = self._navigate(snapshot, breeding, inside)
         if (
+            breeding
+            and not inside
+            and not snapshot.in_predator_zone
+            and action.depth < snapshot.depth
+            and self._safer_nursery_step(snapshot, action.depth)
+        ):
+            return Action(snapshot.depth)
+        if (
             snapshot.season == Season.SPRING
             and not inside
             and not snapshot.in_predator_zone
@@ -180,6 +207,45 @@ class CompactPolicy(Player):
         ):
             return Action(Depth.DEEP)
         return action
+
+    def _safer_nursery_step(self, snapshot: JellyfishSnapshot, course: Depth) -> bool:
+        """Apply Group 7's predator avoidance to a short step near the nursery."""
+        age = snapshot.age_days
+        lead = 3 * DAYS_PER_SEASON + 1 - snapshot.day_of_year
+        age_at_winter = age + max(0, lead)
+        age_at_next_winter = age + lead + DAYS_PER_YEAR
+        if age >= DAYS_PER_YEAR:
+            return False
+        if not age_at_winter < self.lifetime_days <= age_at_next_winter:
+            return False  # Apply this to a young jellyfish's only breeding winter.
+
+        center = _read_site(snapshot.memory, _NURSERY)
+        danger = _read_site(snapshot.memory, _DANGER)
+        if center is None or danger is None:
+            return False
+        interior_sq = (0.75 * _RADIUS) ** 2
+        if _distance_sq(center, 0, 0) > interior_sq:
+            return False
+        if _distance_sq(danger, 0, 0) <= _RADIUS**2:
+            return False  # The estimate disagrees with today's observation.
+
+        # Only the current layer's heading and speed are known exactly.
+        vx, vy = snapshot.velocity[0] / _CELL, snapshot.velocity[1] / _CELL
+        if _distance_sq(danger, vx, vy) < (_RADIUS + 4) ** 2:
+            return False
+        if _distance_sq(center, vx, vy) > interior_sq:
+            return False
+
+        headings = _read_headings(snapshot.memory)
+        if 0 in headings:
+            return False
+        ax, ay = _DRIFT[course][headings[course]]
+        error = 2 * course.speed / _CELL * sin(tau / (4 * _SECTORS))
+        if _distance_sq(danger, ax, ay) >= (_RADIUS - error) ** 2:
+            return False
+
+        # Waiting on a safer current can cost the nursery pass in one-way flow.
+        return _can_reverse(headings, snapshot)
 
     def _pace_feeding_approach(
         self, snapshot: JellyfishSnapshot, course: Depth
