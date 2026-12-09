@@ -34,10 +34,10 @@ class Player10(Player):
 
     With less memory there is no chart, so a jellyfish stays in its goal zone
     by hovering: it alternates two currents whose drifts cancel.
-    4-7 bytes (`_tiny`) store the four headings and hover on the best pair.
+    4-5 bytes (`_tiny`) store the four headings and hover on the best pair.
     1-3 bytes (`_micro`) store one current that opposes DEEP; off season half
     of those lineages rest and half cruise.
-    `_sense_only` holds the memory-free rules: half the 4-7 byte lineages play
+    `_sense_only` holds the memory-free rules: half the 4-5 byte lineages play
     them, and so does everyone in an ocean whose currents all point one way.
 
     With a lifetime of about one year, births wait for late winter
@@ -228,7 +228,7 @@ class Player10(Player):
         return best
 
     def _tiny(self, s: JellyfishSnapshot) -> Action:
-        """4-7 bytes. Each lineage plays sense-only or the memory strategy."""
+        """4-5 bytes. Each lineage plays sense-only or the memory strategy."""
         m = s.memory
         strat = (m[3] >> 2) & 1  # 0 = memory strategy, 1 = plain sense-only
         if dead_reckoning.is_original(s) and s.age_days == 0:

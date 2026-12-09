@@ -26,7 +26,7 @@ Holding
     point instead of drifting off at 5 km/day.
 
 Hovering
-    Holding needs a position estimate. Without one (4-7 bytes of memory),
+    Holding needs a position estimate. Without one (4-5 bytes of memory),
     `hover` picks the two currents whose drifts best cancel when one is
     ridden for a day and the other for n days, and repeats that cycle by the
     calendar.
